@@ -18,11 +18,7 @@ export const DUO_REPOS = 60; // duo = deux exercices sur la même machine, en al
 
 const HS = s => [
   {id:"hs_mur" + s, lie: s ? "hs_mur" : undefined, nom:"Handstand ventre au mur", bloc:"Handstand · 10 min", sets:3, min:20, max:30, mode:"time", repos:60, fiche:"hs_mur",
-    tip:"Ventre face au mur, mains à 20-30 cm du mur. Corps gainé et aligné, pousse fort dans le sol."},
-  {id:"hs_taps" + s, lie: s ? "hs_taps" : undefined, nom:"Shoulder taps au mur", bloc:"Handstand · 10 min", sets:3, min:6, max:10, mode:"reps", repos:60, fiche:"hs_taps",
-    tip:"Même position, touche une épaule puis l'autre. Compte les touches au total."},
-  {id:"hs_decol" + s, lie: s ? "hs_decol" : undefined, nom:"Décoller du mur", bloc:"Handstand · 10 min", sets:3, min:3, max:10, mode:"time", repos:60, fiche:"hs_decol",
-    tip:"Décolle doucement un pied puis l'autre du mur et tiens en équilibre, même 2 ou 3 s."}
+    tip:"Commence bas : mains à environ un pas du mur, pieds à 30-50 cm du sol. Rapproche les mains petit à petit. Pousse fort dans le sol, redescends en marchant par le même chemin."}
 ];
 
 export const EX = {
@@ -87,36 +83,12 @@ export const FICHES = [
     etapes:[
       "Dos au mur, à quatre pattes, mains au sol à environ un pas du mur, largeur des épaules, doigts écartés.",
       "Monte les pieds au mur en marchant, un pied après l'autre, en rapprochant tes mains du mur.",
-      "Arrête quand tes mains sont à 20-30 cm du mur : ventre presque collé, corps presque vertical.",
+      "Commence bas : arrête-toi quand tes pieds sont à 30-50 cm du sol. Rapproche les mains du mur petit à petit, séance après séance, sans forcer.",
       "Pousse fort dans le sol comme pour grandir, épaules près des oreilles. Serre fesses et abdos, pointes de pieds tendues.",
-      "Regarde le sol entre tes mains. Tiens le temps prévu, puis redescends en marchant les mains vers l'avant."],
+      "Regarde le sol entre tes mains. Tiens le temps prévu, puis redescends en marchant par le même chemin : les mains s'éloignent du mur pendant que les pieds descendent."],
     tempo:"Maintien de 20 à 30 s, en respirant calmement.",
     erreurs:["Cambrer le dos en banane : rentre les côtes et serre les fesses.", "Laisser les épaules s'écraser : pousse le sol loin de toi.", "Mains trop loin du mur : le dos se creuse."],
     plus:"Quand tu tiens 3 × 30 s facilement, rapproche les mains à 10-15 cm du mur."},
-  {id:"hs_taps", titre:"Shoulder taps au mur", schemas:["hs_taps"],
-    quoi:"Dans la position ventre au mur, tu lèves une main pour toucher l'épaule opposée, puis l'autre. Ça apprend à tenir sur un bras, comme les petits ajustements d'un handstand libre.",
-    travaille:"Épaules, gainage, transfert de poids d'une main à l'autre.",
-    reglage:"Même mise en place que le handstand ventre au mur.",
-    etapes:[
-      "Monte en handstand ventre au mur, mains à 20-30 cm du mur.",
-      "Décale doucement ton poids sur la main droite.",
-      "Lève la main gauche et touche ton épaule droite, puis repose-la.",
-      "Fais pareil de l'autre côté. Chaque touche compte pour 1."],
-    tempo:"Lentement : 1 s pour lever, 1 s pour reposer.",
-    erreurs:["Balancer les hanches d'un côté à l'autre : garde le bassin immobile.", "Aller vite : c'est le contrôle qui compte."],
-    plus:"Quand 10 touches sont faciles, tiens 2 s la main en l'air."},
-  {id:"hs_decol", titre:"Décoller du mur", schemas:["hs_decol"],
-    quoi:"Toujours face au mur, tu décolles les pieds du mur pour chercher l'équilibre quelques secondes. C'est l'étape qui mène au handstand sans mur.",
-    travaille:"Équilibre, gainage, contrôle avec les doigts.",
-    reglage:"Même mise en place, mains à 20-30 cm du mur.",
-    etapes:[
-      "Monte en handstand ventre au mur, corps bien aligné.",
-      "Décolle un pied du mur de quelques centimètres, puis l'autre, pour que tes pieds se rejoignent au-dessus de toi.",
-      "Cherche l'équilibre avec les doigts : appuie plus fort avec le bout des doigts si tu pars vers le mur, avec la paume si tu pars vers l'arrière.",
-      "Quand tu perds l'équilibre, reviens simplement poser les pieds au mur."],
-    tempo:"Même 2 ou 3 s au début, c'est déjà très bien. Vise 10 s.",
-    erreurs:["Décoller d'un coup avec élan : décolle en douceur.", "Plier les bras : ils restent tendus et verrouillés."],
-    plus:"Étape suivante, quand tu tiens 10 s : le kick-up sans mur (monter avec élan d'une jambe) et la sortie en roue pour retomber en sécurité. On les ajoutera ensemble."},
   {id:"traction", titre:"Tractions assistées", schemas:["traction"],
     quoi:"La machine t'aide en poussant sous tes genoux : plus l'assistance est lourde, plus c'est facile. Le but est de la baisser jusqu'à 0.",
     travaille:"Dos (grand dorsal), biceps, abdos.",

@@ -223,21 +223,10 @@ const hs_mur = [
   svg(floor + mur + hsBody() + titre("2. Ventre face au mur", "mains à 20-30 cm du mur") + txt(14, 90, "pousse fort", {col:C.acc, bold:true}) + txt(14, 106, "dans le sol", {col:C.acc})
     + txt(14, 136, "fesses et abdos", {col:C.eq}) + txt(14, 152, "serrés, regarde", {col:C.eq}) + txt(14, 168, "entre tes mains", {col:C.eq}), "Handstand au mur, étape 2 : ventre face au mur, corps aligné")
 ];
-const hs_taps = [
-  svg(floor + mur + hsBody() + titre("1. Handstand au mur", "poids sur les deux mains"), "Shoulder taps, étape 1 : handstand au mur"),
-  svg(floor + mur + hsBody() + seg([180, 154], [160, 168], 8) + seg([160, 168], [172, 150], 7)
-    + txt(14, 24, "2. Touche l'épaule", {bold:true}) + txt(14, 42, "décale le poids,", {col:C.eq}) + txt(14, 58, "bassin immobile", {col:C.eq}) + txt(14, 120, "1 s pour lever,", {col:C.eq}) + txt(14, 136, "1 s pour reposer", {col:C.eq}), "Shoulder taps, étape 2 : une main touche l'épaule opposée")
-];
-const hs_decol = [
-  svg(floor + mur + hsBody() + titre("1. Pieds au mur", "corps bien aligné"), "Décoller du mur, étape 1 : pieds contre le mur"),
-  svg(floor + mur + body({head:[172,178], sh:[176,154], hip:[180,98], kn:[182,62], an:[184,28], toe:[188,20], el:[174,180], wr:[172,204]}, {hl:[[178,128,8,16]]})
-    + arrow(202, 50, 192, 50) + titre("2. Décolle les pieds", "et cherche l'équilibre") + txt(14, 120, "appuie avec le", {col:C.eq}) + txt(14, 136, "bout des doigts", {col:C.eq}) + txt(14, 152, "pour ne pas tomber", {col:C.eq}), "Décoller du mur, étape 2 : pieds décollés, en équilibre")
-];
-
-export const SCHEMAS = {ext45, negatives, releves, presse, pressepieds, mollets, hipthrust, traction, dc, abduc, adduc, tirage, dips, militaire, pecdeck, hs_mur, hs_taps, hs_decol};
+export const SCHEMAS = {ext45, negatives, releves, presse, pressepieds, mollets, hipthrust, traction, dc, abduc, adduc, tirage, dips, militaire, pecdeck, hs_mur};
 export const LEGENDES = {
   ext45:["Départ", "Arrivée"], negatives:["Départ", "Arrivée"], releves:["Départ", "Arrivée"],
   presse:["Départ", "Arrivée"], pressepieds:["Pieds : à faire", "Pieds : à éviter"], hipthrust:["Départ", "Arrivée"],
   mollets:["Départ", "Arrivée"], traction:["Départ", "Arrivée"], dc:["Départ", "Arrivée"], abduc:["Départ", "Arrivée"], adduc:["Départ", "Arrivée"], tirage:["Départ", "Arrivée"],
-  dips:["Départ", "Arrivée"], militaire:["Départ", "Arrivée"], pecdeck:["Départ", "Arrivée"], hs_mur:["Étape 1", "Étape 2"], hs_taps:["Étape 1", "Étape 2"], hs_decol:["Étape 1", "Étape 2"]
+  dips:["Départ", "Arrivée"], militaire:["Départ", "Arrivée"], pecdeck:["Départ", "Arrivée"], hs_mur:["Étape 1", "Étape 2"]
 };
