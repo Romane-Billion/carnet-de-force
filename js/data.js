@@ -17,8 +17,10 @@ export const PAUSE_EXO = 90; // pause entre deux exercices (le temps de changer 
 export const DUO_REPOS = 60; // duo = deux exercices sur la même machine, en alternance : 1 série de chacun, 1 min entre les deux
 
 const HS = s => [
-  {id:"hs_mur" + s, lie: s ? "hs_mur" : undefined, nom:"Handstand ventre au mur", bloc:"Handstand · 10 min", sets:3, min:20, max:30, mode:"time", repos:60, fiche:"hs_mur",
-    tip:"Commence bas : mains à environ un pas du mur, pieds à 30-50 cm du sol. Rapproche les mains petit à petit. Pousse fort dans le sol, redescends en marchant par le même chemin."}
+  {id:"hs_dos" + s, lie: s ? "hs_dos" : undefined, nom:"Handstand dos au mur", bloc:"Handstand · 10 min", sets:2, min:20, max:30, mode:"time", repos:60, fiche:"hs_dos",
+    tip:"Monte en kick-up, talons posés au mur. Talons légers : appuie dans les doigts pour alléger les talons, sans les décoller. Redescends un pied après l'autre."},
+  {id:"hs_mur" + s, lie: s ? "hs_mur" : undefined, nom:"Handstand ventre au mur", bloc:"Handstand · 10 min", sets:2, min:20, max:30, mode:"time", repos:60, fiche:"hs_mur",
+    tip:"Commence bas : mains à environ un pas du mur, pieds à 30-50 cm du sol. Rapproche les mains petit à petit. Pousse fort dans le sol. En haut : 5 transferts de poids par côté. Redescends en marchant par le même chemin."}
 ];
 
 export const EX = {
@@ -76,6 +78,19 @@ const RETIRES = [
 // Fiches techniques (onglet Exercices et bouton « Comment faire ? »), dans l'ordre des séances.
 // reglage : comment régler la machine ; etapes : le mouvement pas à pas ; tempo ; erreurs : ce qu'il faut éviter.
 export const FICHES = [
+  {id:"hs_dos", titre:"Handstand dos au mur", schemas:["hs_dos"],
+    quoi:"L'équilibre sur les mains, dos au mur : tu montes en kick-up et tes talons se posent contre le mur. C'est la montée qui ressemble le plus au handstand libre, et la sortie est facile.",
+    travaille:"Épaules, gainage, équilibre avec les doigts.",
+    reglage:"Un mur libre, sans meuble autour, et un tapis pour les mains si le sol glisse. Échauffe tes poignets 1 minute (cercles, appui sur les paumes).",
+    etapes:[
+      "Face au mur, debout, pose les mains au sol à 20-30 cm du mur, largeur des épaules, doigts écartés.",
+      "Monte en kick-up : une jambe lance, l'autre suit, jusqu'à ce que tes talons touchent le mur.",
+      "Pousse fort dans le sol, bras tendus, épaules près des oreilles. Serre fesses et abdos, regarde entre tes mains.",
+      "Talons légers : appuie dans le bout des doigts pour que tes talons pèsent moins sur le mur. Ils restent collés au mur. 3 à 5 fois 2-3 s.",
+      "Pour sortir, redescends un pied après l'autre, comme tu es montée."],
+    tempo:"Maintien de 20 à 30 s, en respirant calmement. 1 min de pause entre les montées.",
+    erreurs:["Cambrer le dos en banane : rentre les côtes et serre les fesses.", "Mains trop loin du mur : le dos se creuse.", "Plier les bras : ils restent tendus et verrouillés."],
+    plus:"Pas de décollage du mur : on reste talons au mur. On en reparlera seulement quand les talons légers seront faciles."},
   {id:"hs_mur", titre:"Handstand ventre au mur", schemas:["hs_mur"],
     quoi:"L'équilibre sur les mains, face au mur. C'est la base pour tenir un jour sans mur : tu apprends à être droite et gainée la tête en bas.",
     travaille:"Épaules, gainage, équilibre.",
@@ -85,6 +100,7 @@ export const FICHES = [
       "Monte les pieds au mur en marchant, un pied après l'autre, en rapprochant tes mains du mur.",
       "Commence bas : arrête-toi quand tes pieds sont à 30-50 cm du sol. Rapproche les mains du mur petit à petit, séance après séance, sans forcer.",
       "Pousse fort dans le sol comme pour grandir, épaules près des oreilles. Serre fesses et abdos, pointes de pieds tendues.",
+      "En haut, fais 5 transferts de poids par côté : pousse un peu plus sur la main droite, puis sur la gauche, sans lever les mains.",
       "Regarde le sol entre tes mains. Tiens le temps prévu, puis redescends en marchant par le même chemin : les mains s'éloignent du mur pendant que les pieds descendent."],
     tempo:"Maintien de 20 à 30 s, en respirant calmement.",
     erreurs:["Cambrer le dos en banane : rentre les côtes et serre les fesses.", "Laisser les épaules s'écraser : pousse le sol loin de toi.", "Mains trop loin du mur : le dos se creuse."],

@@ -223,10 +223,21 @@ const hs_mur = [
   svg(floor + mur + hsBody() + titre("2. Ventre face au mur", "mains à 20-30 cm du mur") + txt(14, 90, "pousse fort", {col:C.acc, bold:true}) + txt(14, 106, "dans le sol", {col:C.acc})
     + txt(14, 136, "fesses et abdos", {col:C.eq}) + txt(14, 152, "serrés, regarde", {col:C.eq}) + txt(14, 168, "entre tes mains", {col:C.eq}), "Handstand au mur, étape 2 : ventre face au mur, corps aligné")
 ];
-export const SCHEMAS = {ext45, negatives, releves, presse, pressepieds, mollets, hipthrust, traction, dc, abduc, adduc, tirage, dips, militaire, pecdeck, hs_mur};
+// dos au mur : le corps penche un peu vers le mur, talons contre le mur, regard vers le sol entre les mains
+const hsDos = (o = {}) => body({head:[178,178], sh:[180,154], hip:[194,98], kn:[205,62], an:[210,28], toe:[203,18], el:[180,180], wr:[178,204]}, {hl:[[187,128,8,16,8]], ...o});
+const hs_dos = [
+  svg(floor + mur + body({head:[170,178], sh:[172,154], hip:[168,100], kn:[118,92], an:[84,112], toe:[78,104], el:[172,180], wr:[174,204]}, {})
+    + `<line x1="168" y1="100" x2="196" y2="60" stroke="${C.ink}" stroke-width="12" stroke-linecap="round"/><line x1="196" y1="60" x2="206" y2="28" stroke="${C.ink}" stroke-width="10" stroke-linecap="round"/>`
+    + curve("M70 120 Q110 40 190 30") + txt(14, 24, "1. Kick-up", {bold:true}) + txt(14, 42, "une jambe lance,", {col:C.eq}) + txt(14, 58, "l'autre suit", {col:C.eq})
+    + txt(14, 150, "mains à 20-30 cm", {col:C.eq}) + txt(14, 166, "du mur", {col:C.eq}), "Handstand dos au mur, étape 1 : monter en kick-up, talons vers le mur"),
+  svg(floor + mur + hsDos({hl:[[187,128,8,16,8],[178,204,10,5]]}) + titre("2. Talons légers", "les talons restent au mur")
+    + txt(14, 90, "appuie dans", {col:C.acc, bold:true}) + txt(14, 106, "le bout des doigts", {col:C.acc}) + arrow(150, 196, 168, 200)
+    + txt(14, 136, "bras tendus,", {col:C.eq}) + txt(14, 152, "fesses et abdos", {col:C.eq}) + txt(14, 168, "serrés", {col:C.eq}), "Handstand dos au mur, étape 2 : talons au mur, poids dans les doigts")
+];
+export const SCHEMAS = {ext45, negatives, releves, presse, pressepieds, mollets, hipthrust, traction, dc, abduc, adduc, tirage, dips, militaire, pecdeck, hs_dos, hs_mur};
 export const LEGENDES = {
   ext45:["Départ", "Arrivée"], negatives:["Départ", "Arrivée"], releves:["Départ", "Arrivée"],
   presse:["Départ", "Arrivée"], pressepieds:["Pieds : à faire", "Pieds : à éviter"], hipthrust:["Départ", "Arrivée"],
   mollets:["Départ", "Arrivée"], traction:["Départ", "Arrivée"], dc:["Départ", "Arrivée"], abduc:["Départ", "Arrivée"], adduc:["Départ", "Arrivée"], tirage:["Départ", "Arrivée"],
-  dips:["Départ", "Arrivée"], militaire:["Départ", "Arrivée"], pecdeck:["Départ", "Arrivée"], hs_mur:["Étape 1", "Étape 2"]
+  dips:["Départ", "Arrivée"], militaire:["Départ", "Arrivée"], pecdeck:["Départ", "Arrivée"], hs_dos:["Étape 1", "Étape 2"], hs_mur:["Étape 1", "Étape 2"]
 };
