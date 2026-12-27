@@ -271,3 +271,9 @@ body.flash::after{content:"";position:fixed;inset:0;background:var(--good);opaci
 .duo-title{margin:10px 0 -4px;font-weight:700;font-size:.95rem;color:var(--accent)}
 .ex.card.duo{border-left:4px solid var(--accent)}
 #types{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+/* Exercice pas fait aujourd'hui / ajout d'exercice */
+.ex.skipped{opacity:.55;padding:12px 16px}
+.ex.skipped h3{text-decoration:line-through}
+.add-btn{width:100%;padding:14px;border-style:dashed;font-size:1rem}
+.add-box{display:grid;gap:12px;border-style:dashed}
+.small-btn{padding:2px 8px;font-size:.75rem;margin-left:6px}

@@ -276,7 +276,12 @@ export const FICHES = [
 ];
 
 export const ALL = [...EX.A, ...EX.B, ...EX.C];
-export const byId = Object.fromEntries([...ALL, ...RETIRES].map(e => [e.id, e]));
+// Exercices hors programme, qu'on peut ajouter à une séance (bouton « + Ajouter un exercice »).
+export const EXTRA = [
+  {id:"pecfly", nom:"Pec fly (machine à colonne)", sets:3, min:12, max:12, mode:"charge", start:13, step:4.5, repos:90, unite:"kg", fiche:"pecdeck",
+    tip:"Coudes légèrement fléchis, ferme les bras devant toi sans hausser les épaules. Charge totale lue sur la colonne."}
+];
+export const byId = Object.fromEntries([...ALL, ...RETIRES, ...EXTRA].map(e => [e.id, e]));
 
 // Si la machine est prise : exercice de remplacement (validé par Romane le 16/11/2026).
 // Les séances faites avec le remplacement ne comptent pas dans la progression de l'exercice normal.
