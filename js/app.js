@@ -59,31 +59,46 @@ function lastOf(key){
 const listeCur = () => [...EX[cur.type], ...(cur.add || []).map(id => byId[id]).filter(Boolean)]; // programme + exercices ajoutés aujourd'hui
 const actifs = () => listeCur().filter(x => !(cur.skip || []).includes(x.id));
 const palier = (ex, c) => ex.mode === "assist" && c != null ? Math.max(0, Math.round(Math.round(c / ex.step) * ex.step * 10) / 10) : c;
+const clone = L => L.map(d => ({c: d.c, r: d.r}));
+const detOf = e => { const n = (e.sets || []).length; return Array.isArray(e.det) && e.det.length === n ? clone(e.det) : Array.from({length: n}, () => ({c: e.charge ?? null, r: e.reps ?? null})); };
+const mieux = (ex, a, b) => ex.mode === "assist" ? (a ?? 0) <= (b ?? 0) : (a ?? 0) >= (b ?? 0); // a au moins aussi bien que b
+const ajuste = (L, n) => { const out = clone(L.slice(0, n)); while (out.length < n) out.push({...(out[out.length - 1] || {c: null, r: 10})}); return out; };
+// Plan série par série : on repart de ce que tu as fait la dernière fois (chaque série avec son poids).
+// Une série plus légère qu'prévu (fatigue) ne fait pas baisser ton repère : on garde le prévu.
+// Tu progresses quand toutes les séries sont cochées ✓ au moins au niveau prévu.
 function plan(ex){
   const e = lastOf(keyOf(ex));
-  if (ex.perso) return {charge: e?.charge ?? null, reps: e?.reps ?? 10, msg: ""}; // pas de progression automatique : on reprend la dernière fois
+  const mk = (det, msg) => ({charge: det[0]?.c ?? null, reps: det[0]?.r ?? ex.min, det, msg});
+  if (ex.perso) return mk(e ? detOf(e) : ajuste([], 3), ""); // pas de progression automatique : on reprend la dernière fois
   if (!e){
     let start = ex.start;
     if (ex.lie === "presse"){ const p = plan(byId.presse); start = p.charge != null ? Math.max(0, p.charge - 10) : null; }
     if (ex.lie && ex.lie !== "presse") start = byId[ex.lie].start;
-    return {charge: bw(ex) ? null : start, reps: ex.min, msg: start == null && !bw(ex) ? "Première fois : choisis ta charge avec « Modifier »." : ""};
+    return mk(ajuste([{c: bw(ex) ? null : start, r: ex.min}], ex.sets), start == null && !bw(ex) ? "Première fois : choisis ta charge avec « Modifier »." : "");
   }
-  const done = (e.sets || []).filter(v => v === 1).length;
-  const all = done >= ex.sets && e.reps >= ex.min;
-  let c = e.charge ?? null, r = e.reps ?? ex.min, msg = "";
-  if (all){
-    if (r < ex.max){ r++; msg = `Progrès : ${r}${ex.mode === "time" ? " s" : " reps"} cette fois.`; }
-    else if (ex.mode === "assist"){ c = palier(ex, c); const n = palier(ex, Math.max(0, c - ex.step)); msg = n === 0 ? "Progrès : sans assistance !" : `Progrès : ${fmt(c - n)} kg d'assistance en moins.`; c = n; r = ex.min; }
-    else if (ex.mode === "charge" && c != null){ c = c + ex.step; r = ex.min; msg = `Progrès : +${fmt(ex.step)} kg.`; }
+  const L = detOf(e), P = Array.isArray(e.plan) ? e.plan : null;
+  const tout = e.sets.length >= ex.sets && e.sets.every(v => v === 1);
+  const auNiveau = P ? L.every((d, k) => !P[k] || (mieux(ex, d.c, P[k].c) && (d.r ?? 0) >= (P[k].r ?? 0))) : L.every(d => (d.r ?? 0) >= ex.min);
+  let det = L.map((d, k) => !P?.[k] ? d : {c: d.c == null || P[k].c == null ? (d.c ?? P[k].c) : mieux(ex, d.c, P[k].c) ? d.c : P[k].c, r: Math.max(d.r ?? 0, P[k].r ?? 0)});
+  det = ajuste(det, ex.sets).map(d => ({c: palier(ex, d.c), r: Math.max(ex.min, Math.min(d.r ?? ex.min, ex.max))}));
+  let msg = "";
+  if (tout && auNiveau){
+    if (det.some(d => d.r < ex.max)){ det.forEach(d => d.r = Math.min(d.r + 1, ex.max)); msg = `Progrès : ${Math.max(...det.map(d => d.r))}${ex.mode === "time" ? " s" : " reps"} cette fois.`; }
+    else if (ex.mode === "assist"){ const c0 = det[0].c ?? 0; det.forEach(d => { d.c = palier(ex, Math.max(0, (d.c ?? 0) - ex.step)); d.r = ex.min; }); msg = det[0].c === 0 ? "Progrès : sans assistance !" : `Progrès : ${fmt(c0 - det[0].c)} kg d'assistance en moins.`; }
+    else if (ex.mode === "charge" && det.every(d => d.c != null)){ det.forEach(d => { d.c += ex.step; d.r = ex.min; }); msg = `Progrès : +${fmt(ex.step)} kg${det.length > 1 ? " sur chaque série" : ""}.`; }
     else msg = "Tu es au maximum prévu, garde ce niveau.";
-  } else if (done < ex.sets) msg = "Même objectif que la dernière fois.";
-  return {charge: palier(ex, c), reps: Math.max(ex.min, Math.min(r, ex.max)), msg};
+  } else msg = "Même objectif que la dernière fois.";
+  return mk(det, msg);
 }
+const stDe = p => ({charge: p.charge, reps: p.reps, sets: Array(p.det.length).fill(0), det: clone(p.det), plan: clone(p.det)});
+const uni = st => { st.det = st.sets.map(() => ({c: st.charge, r: st.reps})); };
+const fixSt = st => { if (!Array.isArray(st.det) || st.det.length !== st.sets.length) st.det = st.sets.map((_, k) => st.det?.[k] || {c: st.charge, r: st.reps}); };
+const uniforme = L => L.every(d => d.c === L[0].c && d.r === L[0].r);
 
 /* ---------- Séance en cours ---------- */
 function newSession(type){
   const ex = {};
-  for (const e of EX[type]){ const p = plan(e); ex[e.id] = {charge: p.charge, reps: p.reps, sets: Array(e.sets).fill(0)}; }
+  for (const e of EX[type]) ex[e.id] = stDe(plan(e));
   return {type, date: today(), cardio: null, ex, add: [], skip: [], startedAt: Date.now()};
 }
 function loadCurrent(){
@@ -91,8 +106,8 @@ function loadCurrent(){
   if (c && c.type && Date.now() - (c.startedAt || 0) < 14 * 3600e3){
     c.ex ||= {};
     c.add = (c.add || []).filter(id => byId[id]); c.skip ||= [];
-    for (const e of [...(EX[c.type] || []), ...c.add.map(id => byId[id])]) if (!c.ex[e.id]){ const p = plan(e); c.ex[e.id] = {charge: p.charge, reps: p.reps, sets: Array(e.sets).fill(0)}; }
-    for (const [id, st] of Object.entries(c.ex)){ const ex = byId[id]; if (ex?.mode === "assist" && st.charge != null && Math.abs(palier(ex, st.charge) - st.charge) > .05) st.charge = plan(ex).charge; if (ex && st.reps < ex.min) st.reps = ex.min; }
+    for (const e of [...(EX[c.type] || []), ...c.add.map(id => byId[id])]) if (!c.ex[e.id]) c.ex[e.id] = stDe(plan(e));
+    for (const st of Object.values(c.ex)) fixSt(st);
     return c;
   }
   const last = sessions[sessions.length - 1];
@@ -142,7 +157,12 @@ function renderSeance(){
     if ((cur.skip || []).includes(ex.id)) return `<div class="card ex skipped"><div class="ex-head"><h3>${i + n0}. ${esc(ex.nom)}</h3><span class="tag soft">Pas fait aujourd'hui</span></div>
       <div class="row"><button type="button" class="ghost" data-skip="${ex.id}">Remettre</button></div></div>`;
     const fiche = FICHES.find(f => f.id === ex.fiche) || null;
-    const load = bw(fx) ? (fx.unite ? ` · ${fx.unite}` : "") : st.charge == null ? " · charge à choisir" : ` · ${loadTxt(fx, st.charge)}`;
+    fixSt(st);
+    const d0 = st.det[0] || {c: st.charge, r: st.reps}, uni1 = uniforme(st.det), uR = ex.mode === "time" ? " s" : " reps";
+    const load = bw(fx) ? (fx.unite ? ` · ${fx.unite}` : "") : d0.c == null ? " · charge à choisir" : ` · ${loadTxt(fx, d0.c)}`;
+    const unitCol = fx.mode === "assist" ? "kg d'assistance" : fx.unite || "kg";
+    const labS = d => bw(fx) ? `${d.r}${ex.mode === "time" ? " s" : ""}` : `${d.c == null ? "?" : (fx.mode === "assist" && d.c ? "-" : "") + fmt(d.c)} × ${d.r}`;
+    const ed = setEdit && setEdit.startsWith(ex.id + ":") ? +setEdit.split(":")[1] : -1, de = st.det[ed];
     const doneAll = st.sets.every(v => v);
     const prev = list[i - 1];
     const head = ex.bloc && prev?.bloc !== ex.bloc ? `<h2 class="bloc-title">${esc(ex.bloc)}</h2><p class="muted small" style="margin:0">Juste après le cardio, poignets échauffés. Pauses d'une minute.</p>`
@@ -151,10 +171,14 @@ function renderSeance(){
     return `${head}${duoPrem ? `<p class="duo-title">🔁 Même machine : alterne 1 série de chaque</p>` : ""}<div class="card ex ${doneAll ? "done" : ""}${duo ? " duo" : ""}" id="ex-${ex.id}">
       <div class="ex-head"><h3>${i + n0}. ${esc(ex.nom)}</h3>${ex.nouveau ? `<span class="tag">Nouveau</span>` : ""}${ex.optionnel ? `<span class="tag soft">Optionnel</span>` : ""}${ajoute ? `<span class="tag soft">Ajouté</span>` : ""}</div>
       ${st.alt ? `<div class="banner alt"><b>Machine prise, à la place : ${esc(a.nom)}</b><br>${esc(a.comment)}${a.charge != null ? `<br><span class="small">Charge conseillée pour commencer : ${loadTxt(fx, a.charge)}, à ajuster.</span>` : ""}</div>` : ""}
-      <div class="target num">${st.sets.length} × ${st.reps}${ex.mode === "time" ? " s" : " reps"}${load}</div>
+      <div class="target num">${uni1 ? `${st.sets.length} × ${d0.r}${uR}${load}` : `${st.sets.length} séries${bw(fx) ? "" : ` · ${unitCol}`}`}</div>
       ${!st.alt && p.msg && p.msg.startsWith("Progrès") ? `<div class="tip up">${esc(p.msg)}</div>` : ""}
       ${st.alt ? "" : `<p class="muted small" style="margin:0">${esc(ex.tip)}</p>`}
-      <div class="sets">${st.sets.map((v, k) => `<button type="button" class="set s${v}" data-set="${ex.id}:${k}" aria-label="Série ${k + 1} ${v === 1 ? "faite" : v === 2 ? "pas toutes les reps" : "à faire"}">${v === 1 ? "✓" : v === 2 ? "≈" : k + 1}</button>`).join("")}</div>
+      <div class="sets">${st.sets.map((v, k) => `<div class="setcol"><button type="button" class="set s${v}" data-set="${ex.id}:${k}" aria-label="Série ${k + 1} ${v === 1 ? "faite" : v === 2 ? "pas toutes les reps" : "à faire"}">${v === 1 ? "✓" : v === 2 ? "≈" : k + 1}</button><button type="button" class="setlab${k === ed ? " on" : ""}" data-setedit="${ex.id}:${k}">${labS(st.det[k])}</button></div>`).join("")}<div class="setcol"><button type="button" class="set add" data-setadd="${ex.id}" aria-label="Ajouter une série">+</button></div></div>
+      ${de ? `<div class="setedit"><b>Série ${ed + 1}</b>
+        ${bw(fx) ? "" : `<label class="f">${fx.mode === "assist" ? "Assistance (kg)" : `Poids (${fx.unite || "kg"})`}<input type="number" inputmode="decimal" step="0.5" min="0" max="400" data-sc="${ex.id}:${ed}" value="${de.c ?? ""}"></label>`}
+        <label class="f">${ex.mode === "time" ? "Secondes" : "Reps"}<input type="number" inputmode="numeric" min="0" max="99" data-sr="${ex.id}:${ed}" value="${de.r ?? ""}"></label>
+        <div class="row"><button type="button" class="ghost danger" data-setdel="${ex.id}:${ed}">Supprimer la série</button><button type="button" class="primary" data-setok>OK</button></div></div>` : ""}
       <div class="restinfo"><span>${duo ? `⏱ Pause : <b>${mmss(DUO_REPOS)}</b>, puis une série de ${esc(duo.nom.replace(/,.*$/, "").toLowerCase())}` : `⏱ Pause : <b>${mmss(ex.repos)}</b> entre les séries, <b>${mmss(ex.bloc ? ex.repos : PAUSE_EXO)}</b> avant l'exercice suivant`}</span><button type="button" class="ghost" data-pause="${ex.id}">Lancer la pause</button></div>
       <div class="row">
         ${fiche && !st.alt ? `<button type="button" class="ghost" data-fiche="${fiche.id}">Comment faire ?</button>` : ""}
@@ -163,14 +187,16 @@ function renderSeance(){
         ${ajoute ? `<button type="button" class="ghost" data-retirer="${ex.id}">Retirer</button>` : `<button type="button" class="ghost" data-skip="${ex.id}">Pas fait aujourd'hui</button>`}
       </div>
       <div class="edit" id="edit-${ex.id}" hidden>
-        ${!bw(fx) ? `<label class="f">${fx.mode === "assist" ? "Assistance (kg)" : `Charge (${fx.unite || "kg"})`}<input type="number" inputmode="decimal" step="0.5" min="0" max="400" data-charge="${ex.id}" value="${st.charge ?? ""}"></label>` : ""}
-        <label class="f">Reps par série<input type="number" inputmode="numeric" min="1" max="60" data-reps="${ex.id}" value="${st.reps}"></label>
+        ${!bw(fx) ? `<label class="f">${fx.mode === "assist" ? "Assistance (kg)" : `Charge (${fx.unite || "kg"})`}, toutes les séries<input type="number" inputmode="decimal" step="0.5" min="0" max="400" data-charge="${ex.id}" value="${uni1 ? d0.c ?? "" : ""}"></label>` : ""}
+        <label class="f">Reps, toutes les séries<input type="number" inputmode="numeric" min="1" max="60" data-reps="${ex.id}" value="${uni1 ? d0.r : ""}"></label>
+        <p class="muted small" style="grid-column:1/-1;margin:0">Pour une seule série, touche son poids sous le rond.</p>
       </div>
     </div>`;
   }).join("") + ajoutHTML("cur", list);
 }
 
 /* ---------- Ajouter un exercice (séance du jour ou séance déjà terminée) ---------- */
+let setEdit = null; // "idExo:indexSérie" de la série en cours de correction
 let ajout = null; // {cible: "cur" | id de séance, id: null | "autre" | id d'exercice}
 function ajoutHTML(cible, deja){
   if (!ajout || ajout.cible !== cible) return `<button type="button" class="ghost add-btn" data-ajout="${esc(cible)}">+ Ajouter un exercice</button>`;
@@ -202,7 +228,7 @@ function validerAjout(){
   if (ajout.cible === "cur"){
     if (listeCur().some(x => x.id === ex.id)){ toast("Cet exercice est déjà dans ta séance."); return; }
     cur.add = [...(cur.add || []), ex.id];
-    cur.ex[ex.id] = {charge: bw(ex) ? null : charge, reps, sets: Array(series).fill(0)};
+    cur.ex[ex.id] = {charge: bw(ex) ? null : charge, reps, sets: Array(series).fill(0)}; uni(cur.ex[ex.id]); cur.ex[ex.id].plan = clone(cur.ex[ex.id].det);
     saveCurrent(); ajout = null; renderSeance();
     $("ex-" + ex.id)?.scrollIntoView({behavior: "smooth", block: "center"});
   } else {
@@ -242,12 +268,18 @@ document.addEventListener("click", e => {
   if (t.dataset.pause){ const ex = byId[t.dataset.pause]; const st = cur.ex[ex.id]; const duo = partnerOf(ex); startRest(duo && cur.ex[duo.id].sets.some(v => !v) ? DUO_REPOS : st.sets.every(v => v) ? PAUSE_EXO : ex.repos, "Pause"); return; }
   if (t.dataset.alt){
     const ex = byId[t.dataset.alt], st = cur.ex[ex.id], a = altOf(ex);
-    if (!st.alt){ st.normal = {charge: st.charge, reps: st.reps}; st.alt = true; st.charge = a.charge ?? null; st.reps = a.reps ?? st.reps; }
-    else { st.alt = false; const n = st.normal || plan(ex); st.charge = n.charge; st.reps = n.reps; delete st.normal; }
+    if (!st.alt){ st.normal = {charge: st.charge, reps: st.reps, det: clone(st.det)}; st.alt = true; st.charge = a.charge ?? null; st.reps = a.reps ?? st.reps; uni(st); }
+    else { st.alt = false; const n = st.normal || plan(ex); st.charge = n.charge; st.reps = n.reps; if (n.det) st.det = ajuste(n.det, st.sets.length); else uni(st); delete st.normal; }
     if (!st.alt) delete st.alt;
     saveCurrent(); renderSeance(); return;
   }
   if (t.dataset.edit){ const el = $("edit-" + t.dataset.edit); el.hidden = !el.hidden; return; }
+  if (t.dataset.setedit){ setEdit = setEdit === t.dataset.setedit ? null : t.dataset.setedit; renderSeance(); document.querySelector(`[data-sc="${setEdit}"], [data-sr="${setEdit}"]`)?.focus(); return; }
+  if (t.dataset.setok !== undefined){ setEdit = null; renderSeance(); return; }
+  if (t.dataset.setadd){ const st = cur.ex[t.dataset.setadd]; fixSt(st); st.sets.push(0); st.det.push({...st.det[st.det.length - 1]}); setEdit = null; saveCurrent(); renderSeance(); return; }
+  if (t.dataset.setdel){ const [id, k] = t.dataset.setdel.split(":"); const st = cur.ex[id];
+    if (st.sets.length <= 1){ toast("Il reste une seule série : utilise plutôt « Pas fait aujourd'hui »."); return; }
+    st.sets.splice(+k, 1); st.det.splice(+k, 1); st.charge = st.det[0].c; st.reps = st.det[0].r; setEdit = null; saveCurrent(); renderSeance(); return; }
   if (t.dataset.skip){ const id = t.dataset.skip; cur.skip ||= [];
     if (cur.skip.includes(id)) cur.skip = cur.skip.filter(x => x !== id);
     else { cur.skip.push(id); cur.ex[id].sets = cur.ex[id].sets.map(() => 0); }
@@ -262,14 +294,22 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("change", e => {
   const i = e.target;
-  if (i.dataset.charge){ const v = parseFloat(String(i.value).replace(",", ".")); cur.ex[i.dataset.charge].charge = isFinite(v) ? v : null; saveCurrent(); renderSeance(); $("edit-" + i.dataset.charge).hidden = false; }
-  if (i.dataset.reps){ const v = parseInt(i.value, 10); if (v > 0){ cur.ex[i.dataset.reps].reps = v; saveCurrent(); renderSeance(); $("edit-" + i.dataset.reps).hidden = false; } }
+  if (i.dataset.sc || i.dataset.sr){ const [id, k] = (i.dataset.sc || i.dataset.sr).split(":"); const st = cur.ex[id]; const v = parseFloat(String(i.value).replace(",", "."));
+    if (i.dataset.sc) st.det[k].c = isFinite(v) ? v : null; else if (v >= 0) st.det[k].r = Math.round(v);
+    st.charge = st.det[0].c; st.reps = st.det[0].r; saveCurrent(); renderSeance(); return; }
+  if (i.dataset.charge){ const v = parseFloat(String(i.value).replace(",", ".")); cur.ex[i.dataset.charge].charge = isFinite(v) ? v : null; uni(cur.ex[i.dataset.charge]); saveCurrent(); renderSeance(); $("edit-" + i.dataset.charge).hidden = false; }
+  if (i.dataset.reps){ const v = parseInt(i.value, 10); if (v > 0){ cur.ex[i.dataset.reps].reps = v; uni(cur.ex[i.dataset.reps]); saveCurrent(); renderSeance(); $("edit-" + i.dataset.reps).hidden = false; } }
 });
 $("sheet").addEventListener("click", e => { if (e.target === $("sheet")) $("sheet").close(); });
 
 $("finish").addEventListener("click", () => {
   const ex = {};
-  for (const [id, st] of Object.entries(cur.ex)) if (st.sets.some(v => v)) ex[id] = {charge: st.charge, reps: st.reps, sets: st.sets};
+  for (const [id, st] of Object.entries(cur.ex)) if (st.sets.some(v => v)){
+    fixSt(st); const e = byId[id] ? eff(byId[id], st) : {mode: "charge"};
+    const faites = st.det.filter((_, k) => st.sets[k]); // meilleure série = repère de progression (Progrès, fin de séance)
+    const best = faites.reduce((b, d) => !b ? d : bw(e) ? (d.r > b.r ? d : b) : d.c == null ? b : b.c == null || (e.mode === "assist" ? d.c < b.c : d.c > b.c || (d.c === b.c && d.r > b.r)) ? d : b, null) || st.det[0];
+    ex[id] = {charge: best.c, reps: best.r, sets: st.sets, det: clone(st.det), plan: st.plan ? clone(st.plan) : undefined, ...(st.alt ? {alt: true} : {})};
+  }
   if (!Object.keys(ex).length && !cur.cardio){ toast("Coche au moins une série ou ton cardio avant de terminer."); return; }
   const doc = {id: "s" + Date.now().toString(36), date: cur.date, type: cur.type, cardio: cur.cardio, vitesse: cur.cardio === CARDIO.choix[0] ? vitesse().v : undefined, ex, createdAt: Date.now()};
   sessions = sortS([...sessions, doc]);
@@ -278,7 +318,7 @@ $("finish").addEventListener("click", () => {
   const prochaine = newSession(nextType(cur.type));
   const ups = listeCur().filter(e => ex[e.id]).map(e => ({e, p: plan(e)})).filter(x => x.p.msg.startsWith("Progrès"));
   const fini = cur;
-  ajout = null; cur = prochaine; saveCurrent(); renderAll(); window.scrollTo({top: 0});
+  ajout = null; setEdit = null; cur = prochaine; saveCurrent(); renderAll(); window.scrollTo({top: 0});
   celebrer(fini, doc, ups);
 });
 
@@ -555,7 +595,7 @@ function renderHist(){
   $("hist").innerHTML = [...sessions].reverse().map(s => {
     const items = Object.entries(s.ex || {}).filter(([id]) => byId[id]).map(([id, e]) => {
       const ex = eff(byId[id], e), ok = e.sets.filter(v => v === 1).length, part = e.sets.filter(v => v === 2).length;
-      return `<li><b>${esc(ex.nom.replace(/,.*$/, ""))}</b> · ${bw(ex) ? "" : loadTxt(ex, e.charge ?? 0) + " · "}<span class="num">${ok}/${e.sets.length} séries de ${e.reps}${part ? `, ${part} incomplète${part > 1 ? "s" : ""}` : ""}</span>${histEdit === s.id ? ` <button type="button" class="ghost danger small-btn" data-hretirer="${esc(s.id)}:${esc(id)}">Retirer</button>` : ""}</li>`;
+      return `<li><b>${esc(ex.nom.replace(/,.*$/, ""))}</b> · ${bw(ex) ? "" : loadTxt(ex, e.charge ?? 0) + " · "}<span class="num">${ok}/${e.sets.length} séries ${Array.isArray(e.det) && !uniforme(e.det) ? ": " + e.det.map(d => bw(ex) ? d.r : `${fmt(d.c ?? 0)} × ${d.r}`).join(", ") : `de ${e.reps}`}${part ? `, ${part} incomplète${part > 1 ? "s" : ""}` : ""}</span>${histEdit === s.id ? ` <button type="button" class="ghost danger small-btn" data-hretirer="${esc(s.id)}:${esc(id)}">Retirer</button>` : ""}</li>`;
     }).join("");
     const edit = histEdit === s.id;
     return `<div class="card"><div class="row" style="justify-content:space-between"><h3>Séance ${esc(s.type)} · ${dateFr(s.date)}</h3><div class="row"><button class="ghost" data-hedit="${esc(s.id)}" type="button">${edit ? "OK" : "Modifier"}</button><button class="ghost" data-del="${esc(s.id)}" type="button">Supprimer</button></div></div>
