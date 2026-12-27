@@ -1,9 +1,9 @@
-import { EX, ALL, byId, TYPES, SANS_CARDIO, CARDIO, PAUSE_EXO, DUO_REPOS, ALT, FICHES } from "./data.js";
+import { EX, ALL, EXTRA, byId, TYPES, SANS_CARDIO, CARDIO, PAUSE_EXO, DUO_REPOS, ALT, FICHES } from "./data.js";
 import { SCHEMAS, LEGENDES } from "./schemas.js";
 import { initRepas, refreshRepas, REPAS_KEYS } from "./repas.js";
 
 /* ---------- Stockage sur le téléphone ---------- */
-const K = {seances: "carnet-seances-v2", encours: "carnet-encours-v2", tractions: "carnet-tractions-v2", marche: "carnet-marche-v1"};
+const K = {seances: "carnet-seances-v2", encours: "carnet-encours-v2", tractions: "carnet-tractions-v2", marche: "carnet-marche-v1", perso: "carnet-perso-v1"};
 const store = {
   get(k, d){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
@@ -29,13 +29,24 @@ function toast(msg){ const t = $("toast"); t.textContent = msg; t.hidden = false
 const unitOf = ex => ex.mode === "assist" ? "kg d'assistance" : ex.mode === "charge" ? (ex.unite || "kg") : "";
 const loadTxt = (ex, c) => ex.mode === "assist" ? `-${fmt(c)} kg` : ex.mode === "charge" ? `${fmt(c)} ${ex.unite || "kg"}` : "poids du corps";
 
+/* ---------- Exercices ajoutés par Romane (« Autre ») ---------- */
+let perso = store.get(K.perso, {}); // id -> définition
+const persoDef = (id, nom, mode) => ({id, nom, sets: 3, min: 1, max: 60, mode, step: 0, repos: 90, unite: "kg", perso: true, tip: "Exercice que tu as ajouté toi-même."});
+for (const d of Object.values(perso)) byId[d.id] = d;
+const slug = t => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+function ajoutables(exclure){ // exercices qu'on peut ajouter : ceux des autres séances, les extras et ceux déjà ajoutés à la main
+  const vus = new Set(exclure.map(keyOf)), out = [];
+  for (const e of [...EXTRA, ...ALL, ...Object.values(perso)]) if (!e.bloc && !vus.has(keyOf(e))){ vus.add(keyOf(e)); out.push(e); }
+  return out;
+}
+
 /* ---------- Progression automatique ---------- */
 const bw = ex => ex.mode === "reps" || ex.mode === "time"; // poids du corps
 const altOf = ex => ALT[ex.fiche] || null;
 const eff = (ex, st) => st?.alt && altOf(ex) ? {...ex, ...altOf(ex), id: ex.id} : ex; // exercice réellement fait (remplacement si machine prise)
 const nextType = t => TYPES[(TYPES.indexOf(t) + 1) % TYPES.length] || "A";
 const cardioOf = t => !SANS_CARDIO.includes(t);
-const partnerOf = ex => ex.duo ? (EX[cur.type] || []).find(x => x.duo === ex.duo && x.id !== ex.id) || null : null; // même machine, en alternance
+const partnerOf = ex => ex.duo && EX[cur.type].includes(ex) ? EX[cur.type].find(x => x.duo === ex.duo && x.id !== ex.id && !(cur.skip || []).includes(x.id)) || null : null; // même machine, en alternance
 const keyOf = ex => (ex.lie && ex.lie !== "presse") ? ex.lie : ex.id; // presse B garde sa propre progression (12 reps)
 function lastOf(key){
   for (let i = sessions.length - 1; i >= 0; i--){
@@ -45,9 +56,12 @@ function lastOf(key){
   }
   return null;
 }
+const listeCur = () => [...EX[cur.type], ...(cur.add || []).map(id => byId[id]).filter(Boolean)]; // programme + exercices ajoutés aujourd'hui
+const actifs = () => listeCur().filter(x => !(cur.skip || []).includes(x.id));
 const palier = (ex, c) => ex.mode === "assist" && c != null ? Math.max(0, Math.round(Math.round(c / ex.step) * ex.step * 10) / 10) : c;
 function plan(ex){
   const e = lastOf(keyOf(ex));
+  if (ex.perso) return {charge: e?.charge ?? null, reps: e?.reps ?? 10, msg: ""}; // pas de progression automatique : on reprend la dernière fois
   if (!e){
     let start = ex.start;
     if (ex.lie === "presse"){ const p = plan(byId.presse); start = p.charge != null ? Math.max(0, p.charge - 10) : null; }
@@ -70,13 +84,14 @@ function plan(ex){
 function newSession(type){
   const ex = {};
   for (const e of EX[type]){ const p = plan(e); ex[e.id] = {charge: p.charge, reps: p.reps, sets: Array(e.sets).fill(0)}; }
-  return {type, date: today(), cardio: null, ex, startedAt: Date.now()};
+  return {type, date: today(), cardio: null, ex, add: [], skip: [], startedAt: Date.now()};
 }
 function loadCurrent(){
   const c = store.get(K.encours, null);
   if (c && c.type && Date.now() - (c.startedAt || 0) < 14 * 3600e3){
     c.ex ||= {};
-    for (const e of EX[c.type] || []) if (!c.ex[e.id]){ const p = plan(e); c.ex[e.id] = {charge: p.charge, reps: p.reps, sets: Array(e.sets).fill(0)}; }
+    c.add = (c.add || []).filter(id => byId[id]); c.skip ||= [];
+    for (const e of [...(EX[c.type] || []), ...c.add.map(id => byId[id])]) if (!c.ex[e.id]){ const p = plan(e); c.ex[e.id] = {charge: p.charge, reps: p.reps, sets: Array(e.sets).fill(0)}; }
     for (const [id, st] of Object.entries(c.ex)){ const ex = byId[id]; if (ex?.mode === "assist" && st.charge != null && Math.abs(palier(ex, st.charge) - st.charge) > .05) st.charge = plan(ex).charge; if (ex && st.reps < ex.min) st.reps = ex.min; }
     return c;
   }
@@ -102,7 +117,7 @@ function duree(type){
 }
 
 function renderSeance(){
-  const list = EX[cur.type], main = list.filter(e => !e.optionnel), opt = list.filter(e => e.optionnel);
+  const list = listeCur();
   $("jour").innerHTML = `
     <div class="eyebrow">${dateFr(cur.date, {weekday:"long", day:"numeric", month:"long"})}</div>
     <h1>Séance ${cur.type}${cardioOf(cur.type) ? "" : " · midi"}</h1>
@@ -123,7 +138,9 @@ function renderSeance(){
     <p class="muted small" style="margin:0">Pour démarrer. Touche ce que tu as fait.</p>
     <div class="choices">${CARDIO.choix.map(x => `<button type="button" class="choice" data-cardio="${esc(x)}" aria-pressed="${c === x}">${esc(x)}</button>`).join("")}</div>`;
   $("exList").innerHTML = list.map((ex, i) => {
-    const st = cur.ex[ex.id], p = plan(ex), a = altOf(ex), fx = eff(ex, st);
+    const st = cur.ex[ex.id], p = plan(ex), a = altOf(ex), fx = eff(ex, st), ajoute = (cur.add || []).includes(ex.id);
+    if ((cur.skip || []).includes(ex.id)) return `<div class="card ex skipped"><div class="ex-head"><h3>${i + n0}. ${esc(ex.nom)}</h3><span class="tag soft">Pas fait aujourd'hui</span></div>
+      <div class="row"><button type="button" class="ghost" data-skip="${ex.id}">Remettre</button></div></div>`;
     const fiche = FICHES.find(f => f.id === ex.fiche) || null;
     const load = bw(fx) ? (fx.unite ? ` · ${fx.unite}` : "") : st.charge == null ? " · charge à choisir" : ` · ${loadTxt(fx, st.charge)}`;
     const doneAll = st.sets.every(v => v);
@@ -132,9 +149,9 @@ function renderSeance(){
       : !ex.bloc && prev?.bloc ? `<h2 class="bloc-title">Musculation</h2>` : "";
     const duo = partnerOf(ex), duoPrem = duo && list.indexOf(duo) > i;
     return `${head}${duoPrem ? `<p class="duo-title">🔁 Même machine : alterne 1 série de chaque</p>` : ""}<div class="card ex ${doneAll ? "done" : ""}${duo ? " duo" : ""}" id="ex-${ex.id}">
-      <div class="ex-head"><h3>${i + n0}. ${esc(ex.nom)}</h3>${ex.nouveau ? `<span class="tag">Nouveau</span>` : ""}${ex.optionnel ? `<span class="tag soft">Optionnel</span>` : ""}</div>
+      <div class="ex-head"><h3>${i + n0}. ${esc(ex.nom)}</h3>${ex.nouveau ? `<span class="tag">Nouveau</span>` : ""}${ex.optionnel ? `<span class="tag soft">Optionnel</span>` : ""}${ajoute ? `<span class="tag soft">Ajouté</span>` : ""}</div>
       ${st.alt ? `<div class="banner alt"><b>Machine prise, à la place : ${esc(a.nom)}</b><br>${esc(a.comment)}${a.charge != null ? `<br><span class="small">Charge conseillée pour commencer : ${loadTxt(fx, a.charge)}, à ajuster.</span>` : ""}</div>` : ""}
-      <div class="target num">${ex.sets} × ${st.reps}${ex.mode === "time" ? " s" : " reps"}${load}</div>
+      <div class="target num">${st.sets.length} × ${st.reps}${ex.mode === "time" ? " s" : " reps"}${load}</div>
       ${!st.alt && p.msg && p.msg.startsWith("Progrès") ? `<div class="tip up">${esc(p.msg)}</div>` : ""}
       ${st.alt ? "" : `<p class="muted small" style="margin:0">${esc(ex.tip)}</p>`}
       <div class="sets">${st.sets.map((v, k) => `<button type="button" class="set s${v}" data-set="${ex.id}:${k}" aria-label="Série ${k + 1} ${v === 1 ? "faite" : v === 2 ? "pas toutes les reps" : "à faire"}">${v === 1 ? "✓" : v === 2 ? "≈" : k + 1}</button>`).join("")}</div>
@@ -143,13 +160,56 @@ function renderSeance(){
         ${fiche && !st.alt ? `<button type="button" class="ghost" data-fiche="${fiche.id}">Comment faire ?</button>` : ""}
         ${a ? `<button type="button" class="ghost" data-alt="${ex.id}">${st.alt ? "Revenir à l'exercice normal" : "Machine prise ?"}</button>` : ""}
         <button type="button" class="ghost" data-edit="${ex.id}">Modifier</button>
+        ${ajoute ? `<button type="button" class="ghost" data-retirer="${ex.id}">Retirer</button>` : `<button type="button" class="ghost" data-skip="${ex.id}">Pas fait aujourd'hui</button>`}
       </div>
       <div class="edit" id="edit-${ex.id}" hidden>
         ${!bw(fx) ? `<label class="f">${fx.mode === "assist" ? "Assistance (kg)" : `Charge (${fx.unite || "kg"})`}<input type="number" inputmode="decimal" step="0.5" min="0" max="400" data-charge="${ex.id}" value="${st.charge ?? ""}"></label>` : ""}
         <label class="f">Reps par série<input type="number" inputmode="numeric" min="1" max="60" data-reps="${ex.id}" value="${st.reps}"></label>
       </div>
     </div>`;
-  }).join("");
+  }).join("") + ajoutHTML("cur", list);
+}
+
+/* ---------- Ajouter un exercice (séance du jour ou séance déjà terminée) ---------- */
+let ajout = null; // {cible: "cur" | id de séance, id: null | "autre" | id d'exercice}
+function ajoutHTML(cible, deja){
+  if (!ajout || ajout.cible !== cible) return `<button type="button" class="ghost add-btn" data-ajout="${esc(cible)}">+ Ajouter un exercice</button>`;
+  if (!ajout.id) return `<div class="card add-box"><div class="ex-head"><h3>Quel exercice ?</h3><button type="button" class="ghost" data-ajout-fermer>Annuler</button></div>
+    <div class="choices">${ajoutables(deja).map(e => `<button type="button" class="choice" data-ajout-ex="${e.id}">${esc(e.nom.replace(/,.*$/, ""))}</button>`).join("")}<button type="button" class="choice" data-ajout-ex="autre">Autre…</button></div></div>`;
+  const ex = byId[ajout.id], p = ex ? plan(ex) : {charge: null, reps: 10};
+  const unite = ex ? (ex.mode === "assist" ? "Assistance (kg)" : `Charge (${ex.unite || "kg"})`) : "Charge (kg, vide si poids du corps)";
+  return `<div class="card add-box"><div class="ex-head"><h3>${ex ? esc(ex.nom) : "Autre exercice"}</h3><button type="button" class="ghost" data-ajout-fermer>Annuler</button></div>
+    <div class="edit">
+      ${ex ? "" : `<label class="f" style="grid-column:1/-1">Nom<input type="text" id="ajNom" maxlength="50" placeholder="ex. Rowing assis"></label>`}
+      ${ex && bw(ex) ? "" : `<label class="f">${unite}<input type="number" inputmode="decimal" step="0.5" min="0" max="400" id="ajCharge" value="${p.charge ?? ""}"></label>`}
+      <label class="f">Séries<input type="number" inputmode="numeric" min="1" max="10" id="ajSeries" value="${ex ? ex.sets : 3}"></label>
+      <label class="f">${ex?.mode === "time" ? "Secondes" : "Reps"} par série<input type="number" inputmode="numeric" min="1" max="60" id="ajReps" value="${p.reps}"></label>
+    </div>
+    <p class="muted small" style="margin:0">${cible === "cur" ? "Il s'ajoute à la séance avec ses ronds à cocher." : "Il s'ajoute à cette séance, toutes les séries comptées comme faites."}</p>
+    <button type="button" class="primary" data-ajout-ok>Ajouter</button></div>`;
+}
+function validerAjout(){
+  let ex = ajout.id === "autre" ? null : byId[ajout.id];
+  const num = id => { const el = $(id); if (!el) return null; const v = parseFloat(String(el.value).replace(",", ".")); return isFinite(v) ? v : null; };
+  const charge = num("ajCharge"), series = Math.max(1, Math.min(10, Math.round(num("ajSeries") || 3))), reps = Math.max(1, Math.round(num("ajReps") || 10));
+  if (!ex){
+    const nom = ($("ajNom").value || "").trim(); if (!nom){ toast("Donne un nom à l'exercice."); return; }
+    const id = "p_" + (slug(nom) || Date.now().toString(36));
+    ex = byId[id] && byId[id].perso ? byId[id] : persoDef(id, nom, charge == null ? "reps" : "charge");
+    if (charge != null) ex.mode = "charge";
+    perso[id] = ex; byId[id] = ex; store.set(K.perso, perso);
+  }
+  if (ajout.cible === "cur"){
+    if (listeCur().some(x => x.id === ex.id)){ toast("Cet exercice est déjà dans ta séance."); return; }
+    cur.add = [...(cur.add || []), ex.id];
+    cur.ex[ex.id] = {charge: bw(ex) ? null : charge, reps, sets: Array(series).fill(0)};
+    saveCurrent(); ajout = null; renderSeance();
+    $("ex-" + ex.id)?.scrollIntoView({behavior: "smooth", block: "center"});
+  } else {
+    const s = sessions.find(x => x.id === ajout.cible); if (!s) return;
+    s.ex = {...s.ex, [ex.id]: {charge: bw(ex) ? null : charge, reps, sets: Array(series).fill(1), ajoute: true}};
+    store.set(K.seances, sessions); ajout = null; renderAll(); toast(`${ex.nom.replace(/,.*$/, "")} ajouté à la séance.`);
+  }
 }
 
 document.addEventListener("click", e => {
@@ -166,7 +226,7 @@ document.addEventListener("click", e => {
     st.sets[k] = (st.sets[k] + 1) % 3; saveCurrent();
     if (st.sets[k] === 1){
       keepAwake();
-      const list = EX[cur.type], idx = list.findIndex(x => x.id === id), duo = partnerOf(ex);
+      const list = actifs(), idx = list.findIndex(x => x.id === id), duo = partnerOf(ex);
       const fait = x => cur.ex[x.id].sets.filter(v => v).length, reste = x => cur.ex[x.id].sets.some(v => !v);
       if (duo && reste(duo)){ // alternance sur la même machine
         const suiv = !reste(ex) || fait(duo) <= fait(ex) ? duo : ex;
@@ -188,6 +248,15 @@ document.addEventListener("click", e => {
     saveCurrent(); renderSeance(); return;
   }
   if (t.dataset.edit){ const el = $("edit-" + t.dataset.edit); el.hidden = !el.hidden; return; }
+  if (t.dataset.skip){ const id = t.dataset.skip; cur.skip ||= [];
+    if (cur.skip.includes(id)) cur.skip = cur.skip.filter(x => x !== id);
+    else { cur.skip.push(id); cur.ex[id].sets = cur.ex[id].sets.map(() => 0); }
+    saveCurrent(); renderSeance(); return; }
+  if (t.dataset.retirer){ const id = t.dataset.retirer; cur.add = (cur.add || []).filter(x => x !== id); delete cur.ex[id]; saveCurrent(); renderSeance(); return; }
+  if (t.dataset.ajout){ ajout = {cible: t.dataset.ajout, id: null}; t.dataset.ajout === "cur" ? renderSeance() : renderHist(); return; }
+  if (t.dataset.ajoutEx){ ajout.id = t.dataset.ajoutEx; ajout.cible === "cur" ? renderSeance() : renderHist(); return; }
+  if (t.dataset.ajoutFermer !== undefined){ const c = ajout?.cible; ajout = null; c === "cur" ? renderSeance() : renderHist(); return; }
+  if (t.dataset.ajoutOk !== undefined){ validerAjout(); return; }
   if (t.dataset.fiche){ openFiche(t.dataset.fiche); return; }
   if (t.dataset.close !== undefined){ $("sheet").close(); return; }
 });
@@ -207,9 +276,9 @@ $("finish").addEventListener("click", () => {
   if (!store.set(K.seances, sessions)){ sessions = sessions.filter(s => s !== doc); toast("Le téléphone n'a pas pu enregistrer. Exporte une sauvegarde et réessaie."); return; }
   stopRest();
   const prochaine = newSession(nextType(cur.type));
-  const ups = EX[cur.type].filter(e => ex[e.id]).map(e => ({e, p: plan(e)})).filter(x => x.p.msg.startsWith("Progrès"));
+  const ups = listeCur().filter(e => ex[e.id]).map(e => ({e, p: plan(e)})).filter(x => x.p.msg.startsWith("Progrès"));
   const fini = cur;
-  cur = prochaine; saveCurrent(); renderAll(); window.scrollTo({top: 0});
+  ajout = null; cur = prochaine; saveCurrent(); renderAll(); window.scrollTo({top: 0});
   celebrer(fini, doc, ups);
 });
 
@@ -433,7 +502,7 @@ function renderProgres(){
     ${marche.length > 1 ? `<ul class="small">${[...marche].reverse().map(m => `<li>${dateFr(m.date)} : <b>${fmt(m.v)} km/h</b></li>`).join("")}</ul>` : ""}`;
 
   // Charges
-  const keys = [...new Map(ALL.filter(e => e.mode !== "reps" || true).map(e => [keyOf(e), e])).values()];
+  const keys = [...new Map([...ALL, ...EXTRA, ...Object.values(perso)].map(e => [keyOf(e), e])).values()];
   const rows = keys.map(ex => {
     const pts = []; for (const s of sessions) for (const [id, e] of Object.entries(s.ex || {})) if (byId[id] && keyOf(byId[id]) === keyOf(ex) && !e.alt && (e.sets || []).some(v => v)) pts.push({d: s.date, c: e.charge, r: e.reps});
     return {ex, pts};
@@ -480,18 +549,26 @@ function chart(pts, lab, unitY){
 }
 
 /* ---------- Historique ---------- */
+let histEdit = null; // séance de l'historique en cours de modification
 function renderHist(){
   if (!sessions.length){ $("hist").innerHTML = `<div class="card empty"><h3>Pas encore de séance</h3><p class="muted" style="margin:0">Quand tu touches « Terminer la séance », elle apparaît ici.</p></div>`; return; }
   $("hist").innerHTML = [...sessions].reverse().map(s => {
     const items = Object.entries(s.ex || {}).filter(([id]) => byId[id]).map(([id, e]) => {
       const ex = eff(byId[id], e), ok = e.sets.filter(v => v === 1).length, part = e.sets.filter(v => v === 2).length;
-      return `<li><b>${esc(ex.nom.replace(/,.*$/, ""))}</b> · ${bw(ex) ? "" : loadTxt(ex, e.charge ?? 0) + " · "}<span class="num">${ok}/${ex.sets} séries de ${e.reps}${part ? `, ${part} incomplète${part > 1 ? "s" : ""}` : ""}</span></li>`;
+      return `<li><b>${esc(ex.nom.replace(/,.*$/, ""))}</b> · ${bw(ex) ? "" : loadTxt(ex, e.charge ?? 0) + " · "}<span class="num">${ok}/${e.sets.length} séries de ${e.reps}${part ? `, ${part} incomplète${part > 1 ? "s" : ""}` : ""}</span>${histEdit === s.id ? ` <button type="button" class="ghost danger small-btn" data-hretirer="${esc(s.id)}:${esc(id)}">Retirer</button>` : ""}</li>`;
     }).join("");
-    return `<div class="card"><div class="row" style="justify-content:space-between"><h3>Séance ${esc(s.type)} · ${dateFr(s.date)}</h3><button class="ghost" data-del="${esc(s.id)}" type="button">Supprimer</button></div>
-      <ul>${s.cardio ? `<li>Cardio : ${esc(s.cardio)}${s.vitesse ? `, ${fmt(s.vitesse)} km/h` : ""}</li>` : ""}${items}</ul></div>`;
+    const edit = histEdit === s.id;
+    return `<div class="card"><div class="row" style="justify-content:space-between"><h3>Séance ${esc(s.type)} · ${dateFr(s.date)}</h3><div class="row"><button class="ghost" data-hedit="${esc(s.id)}" type="button">${edit ? "OK" : "Modifier"}</button><button class="ghost" data-del="${esc(s.id)}" type="button">Supprimer</button></div></div>
+      <ul>${s.cardio ? `<li>Cardio : ${esc(s.cardio)}${s.vitesse ? `, ${fmt(s.vitesse)} km/h` : ""}</li>` : ""}${items}</ul>
+      ${edit ? ajoutHTML(s.id, Object.keys(s.ex || {}).map(id => byId[id]).filter(Boolean)) : ""}</div>`;
   }).join("");
 }
 $("hist").addEventListener("click", ev => {
+  const he = ev.target.closest("[data-hedit]");
+  if (he){ histEdit = histEdit === he.dataset.hedit ? null : he.dataset.hedit; ajout = null; renderHist(); return; }
+  const hr = ev.target.closest("[data-hretirer]");
+  if (hr){ const [sid, id] = hr.dataset.hretirer.split(":"); const s = sessions.find(x => x.id === sid); if (!s) return;
+    const {[id]: _, ...rest} = s.ex; s.ex = rest; store.set(K.seances, sessions); renderAll(); toast("Exercice retiré de la séance."); return; }
   const btn = ev.target.closest("[data-del]"); if (!btn) return;
   if (btn.dataset.armed !== "1"){ btn.dataset.armed = "1"; btn.textContent = "Confirmer"; btn.classList.add("danger");
     setTimeout(() => { if (btn.isConnected){ btn.dataset.armed = ""; btn.textContent = "Supprimer"; btn.classList.remove("danger"); } }, 4000); return; }
@@ -501,7 +578,7 @@ $("hist").addEventListener("click", ev => {
 /* ---------- Sauvegarde ---------- */
 $("export").addEventListener("click", async () => {
   const name = `carnet-de-force-${today()}.json`;
-  const blob = new Blob([JSON.stringify({app: "carnet-de-force", version: 2, seances: sessions, tractions, marche, repas: Object.fromEntries(Object.entries(REPAS_KEYS).map(([k, key]) => [k, store.get(key, null)]))}, null, 1)], {type: "application/json"});
+  const blob = new Blob([JSON.stringify({app: "carnet-de-force", version: 2, seances: sessions, tractions, marche, perso, repas: Object.fromEntries(Object.entries(REPAS_KEYS).map(([k, key]) => [k, store.get(key, null)]))}, null, 1)], {type: "application/json"});
   const file = new File([blob], name, {type: "application/json"});
   try { if (navigator.canShare?.({files: [file]})){ await navigator.share({files: [file], title: "Sauvegarde carnet de force"}); return; } } catch (e) { if (e?.name === "AbortError") return; }
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -514,6 +591,8 @@ $("importFile").addEventListener("change", async ev => {
     const ids = new Set(sessions.map(s => s.id)); let n = 0;
     for (const s of data.seances) if (s?.date && s.ex && !ids.has(s.id) && Object.values(s.ex).every(e => Array.isArray(e.sets))){ sessions.push(s); ids.add(s.id); n++; }
     if (Array.isArray(data.tractions)) for (const t of data.tractions) if (t?.date && !tractions.some(x => x.date === t.date)) tractions.push({date: t.date, n: +t.n || 0});
+    if (data.perso && typeof data.perso === "object") for (const [id, d] of Object.entries(data.perso)) if (!perso[id] && d?.nom){ perso[id] = d; byId[id] = d; }
+    store.set(K.perso, perso);
     sortS(sessions); tractions.sort((a, b) => a.date < b.date ? -1 : 1);
     if (Array.isArray(data.marche) && data.marche.length > marche.length){ marche = data.marche; store.set(K.marche, marche); }
     store.set(K.seances, sessions); store.set(K.tractions, tractions);
